@@ -4,6 +4,7 @@ ShadeFinder - iPhone web app (PWA)
 What is in this folder
   index.html             the app
   manifest.webmanifest   app name, colours and icons for "Add to Home Screen"
+  shades.json            6,806 foundation shades from 107 brands with hex colour codes
   sw.js                  lets the app open offline after the first visit
   icons/                 home screen icons
 
@@ -26,7 +27,7 @@ OPTION B - GitHub Pages (works from a computer, or from the iPhone in Safari)
   1. Create a free account at https://github.com and tap New repository.
      Name it, e.g. shadefinder, and set it to Public.
   2. Tap "uploading an existing file" and upload index.html,
-     manifest.webmanifest, sw.js and the icons folder (keep the folder name
+     manifest.webmanifest, shades.json, sw.js and the icons folder (keep the folder name
      "icons"). Tap Commit changes.
   3. Go to Settings > Pages > Branch: main, folder: / (root) > Save.
   4. After 1-2 minutes the app is at https://YOUR-NAME.github.io/shadefinder/

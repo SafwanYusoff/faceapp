@@ -1,10 +1,11 @@
 // ShadeFinder service worker: keeps the app working offline.
 // Change VERSION whenever you upload a new index.html so phones pick up the update.
-const VERSION = 'shadefinder-v1';
+const VERSION = 'shadefinder-v2';
 const SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './shades.json',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

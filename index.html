@@ -13,7 +13,7 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Skin tone and foundation finder</title>
-<meta name="claude:search" content="A mobile web app that takes a selfie with the phone camera, lets you tap your cheek, forehead and jaw, and measures skin colour on the device. It reports skin depth, undertone (cool, neutral, warm or olive), Lab and hex values, and suggests a foundation shade range with swatches. It works like a beauty counter shade matcher or a foundation finder.">
+<meta name="claude:search" content="A mobile web app that takes a selfie with the phone camera, lets you tap your cheek, forehead and jaw, and measures skin colour on the device. It reports skin depth, undertone (cool, neutral, warm or olive), Lab and hex values, and suggests a foundation shade range with swatches. It compares the measured skin colour with 6,800 foundation shades from 107 makeup brands, ranks them by colour difference with hex codes, and previews the chosen shade as a stripe on the cheek in the photo. It works like a beauty counter shade matcher or a foundation finder.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -60,7 +60,7 @@ button:disabled{opacity:.45;cursor:default}
  <div class="mirror"><svg viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20h10l5-7h18l5 7h10v32H8z"/><circle cx="32" cy="35" r="10"/></svg></div>
  <div class="scale" id="scale"></div>
  <h1>Find your skin tone and foundation shade</h1>
- <p class="muted">Take a selfie, tap three spots on your skin, and see your depth, undertone and the foundation shades to try. The photo stays on your phone. Nothing is uploaded.</p>
+ <p class="muted">Take a selfie, tap three spots on your skin, and see your depth, undertone and the closest foundation shades from 107 makeup brands, with colour codes. The photo stays on your phone. Nothing is uploaded.</p>
  <div class="acts">
   <label class="btn pri" for="cam">Take a selfie</label>
   <input id="cam" class="vh" type="file" accept="image/*" capture="user">
@@ -129,6 +129,15 @@ button:disabled{opacity:.45;cursor:default}
 .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;font-size:14px}
 .kv b{display:block;font-family:Outfit;font-size:18px}
 .warn{border-left:4px solid var(--rose)}
+.bctl{display:grid;gap:8px;margin:10px 0}
+.bctl select,.bctl input{font:16px Inter,sans-serif;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;width:100%;-webkit-appearance:none;appearance:none}
+.pv canvas{width:100%;height:auto;border-radius:14px;display:block}
+.pv p{font-size:13px;margin:6px 0 10px}
+.brow{display:flex;gap:12px;align-items:center;justify-content:flex-start;width:100%;text-align:left;background:var(--bg);color:var(--ink);border-radius:14px;padding:10px 12px;margin:6px 0;min-height:64px;font-weight:400;font-size:14px;line-height:1.3}
+.brow.on{box-shadow:inset 0 0 0 3px var(--rose)}
+.pair{display:flex;flex:none}.pair i{width:22px;height:44px}.pair i:first-child{border-radius:22px 0 0 22px}.pair i:last-child{border-radius:0 22px 22px 0}
+.bt{flex:1}.bt small{color:var(--mute)}
+.de{text-align:right;flex:none;font-size:12px;color:var(--mute)}.de b{display:block;font-family:Outfit;font-size:16px;color:var(--ink);white-space:nowrap}
 </style>
 <section id="res" class="hide"></section>
 <div class="bar hide" id="resBar"><button class="sec" id="again">New photo</button><button class="pri" id="save">Save result</button></div>
@@ -174,6 +183,64 @@ function lab2hex([L,a,b]){
 }
 const hex2lab=h=>lin2lab([1,3,5].map(i=>lin(parseInt(h.slice(i,i+2),16))));
 const SL=SCALE.map(h=>hex2lab(h)[0]);
+
+/* brand shades: loaded from shades.json beside this page */
+let corr=null,curPhoto=false,SH=null,SHerr=false,dK='',dA=[];
+const bf={brand:'',q:'',n:8,sel:-1};
+const resOpen=()=>!$('res').classList.contains('hide');
+fetch('shades.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(d=>{
+ SH=d.s.map(([p,n,h])=>({b:d.b[d.p[p][0]],p:d.p[p][1],n:n,h:'#'+h,lab:hex2lab('#'+h)}));if(resOpen())brands();
+}).catch(()=>{SHerr=true;if(resOpen())brands()});
+function de2000([L1,a1,b1],[L2,a2,b2]){
+ const rad=Math.PI/180,C1=Math.hypot(a1,b1),C2=Math.hypot(a2,b2),Cb=(C1+C2)/2,G=.5*(1-Math.sqrt(Cb**7/(Cb**7+25**7)));
+ const a1p=a1*(1+G),a2p=a2*(1+G),C1p=Math.hypot(a1p,b1),C2p=Math.hypot(a2p,b2);
+ const ang=(b,a)=>{if(!a&&!b)return 0;const x=Math.atan2(b,a)/rad;return x<0?x+360:x};
+ const h1=ang(b1,a1p),h2=ang(b2,a2p),dL=L2-L1,dC=C2p-C1p,both=C1p*C2p!==0;
+ let dh=0;if(both){dh=h2-h1;if(dh>180)dh-=360;else if(dh<-180)dh+=360}
+ const dH=2*Math.sqrt(C1p*C2p)*Math.sin(dh*rad/2),Lb=(L1+L2)/2,Cbp=(C1p+C2p)/2;
+ let hb=h1+h2;if(both)hb=Math.abs(h1-h2)>180?(h1+h2+(h1+h2<360?360:-360))/2:(h1+h2)/2;
+ const T=1-.17*Math.cos((hb-30)*rad)+.24*Math.cos(2*hb*rad)+.32*Math.cos((3*hb+6)*rad)-.2*Math.cos((4*hb-63)*rad);
+ const dTh=30*Math.exp(-(((hb-275)/25)**2)),RC=2*Math.sqrt(Cbp**7/(Cbp**7+25**7));
+ const sl=1+.015*(Lb-50)**2/Math.sqrt(20+(Lb-50)**2),sc=1+.045*Cbp,shh=1+.015*Cbp*T,RT=-Math.sin(2*dTh*rad)*RC;
+ return Math.sqrt((dL/sl)**2+(dC/sc)**2+(dH/shh)**2+RT*(dC/sc)*(dH/shh));
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const near=d=>d<=2?'Very close':d<=4?'Close':d<=7?'Similar':'Not close';
+function brands(){
+ const box=$('bList');if(!box||!last)return;
+ if(SHerr){box.innerHTML='<p class="muted">Brand shades could not be loaded. Check your internet connection, then open this result again.</p>';$('bMore').classList.add('hide');return}
+ if(!SH){box.innerHTML='<p class="muted">Loading brand shades…</p>';$('bMore').classList.add('hide');return}
+ const sel=$('bSel');
+ if(sel.options.length<2){const bs=[...new Set(SH.map(x=>x.b))].sort((a,b)=>a.localeCompare(b));sel.insertAdjacentHTML('beforeend',bs.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join(''));}
+ sel.value=bf.brand;
+ const k=last.lab.join();if(dK!==k){dA=SH.map(s=>de2000(last.lab,s.lab));dK=k}
+ const q=bf.q.trim().toLowerCase();let idx=SH.map((s,i)=>i);
+ if(bf.brand)idx=idx.filter(i=>SH[i].b===bf.brand);
+ if(q)idx=idx.filter(i=>(SH[i].b+' '+SH[i].p+' '+SH[i].n).toLowerCase().indexOf(q)>-1);
+ idx.sort((x,y)=>dA[x]-dA[y]);
+ if(!bf.brand){const seen=new Set();idx=idx.filter(i=>{if(seen.has(SH[i].b))return false;seen.add(SH[i].b);return true})}
+ const list=idx.slice(0,bf.n);
+ $('bCount').textContent=bf.brand?`${idx.length} ${bf.brand} shades, closest first. Tap one to preview it on your photo.`:`The closest shade in each of ${idx.length} brands, best first. Tap one to preview it on your photo.`;
+ $('bMore').classList.toggle('hide',idx.length<=bf.n);
+ if(!list.length){box.innerHTML='<p class="muted">No shades match that search.</p>';$('pvWrap').classList.add('hide');return}
+ if(list.indexOf(bf.sel)<0)bf.sel=list[0];
+ box.innerHTML=list.map(i=>{const s=SH[i];return `<button class="brow${i===bf.sel?' on':''}" data-i="${i}"><span class="pair" aria-hidden="true"><i style="background:${last.hex}"></i><i style="background:${s.h}"></i></span><span class="bt"><b>${esc(s.b)}</b> · ${esc(s.p)}<br><small>${esc(s.n)} · ${s.h.toUpperCase()}</small></span><span class="de"><b>ΔE ${dA[i].toFixed(1)}</b>${near(dA[i])}</span></button>`}).join('');
+ preview();
+}
+function preview(){
+ const wrap=$('pvWrap'),pv=$('pv'),s=SH&&SH[bf.sel];
+ if(!wrap||!s||!curPhoto||!spots.length||!cv.width){if(wrap)wrap.classList.add('hide');return}
+ const S=Math.round(Math.min(cv.width,cv.height)*.5),sx=Math.max(0,Math.min(cv.width-S,Math.round(spots[0].x-S/2))),sy=Math.max(0,Math.min(cv.height-S,Math.round(spots[0].y-S/2)));
+ const g=pv.getContext('2d');g.clearRect(0,0,480,480);g.drawImage(cv,sx,sy,S,S,0,0,480,480);
+ if(corr){const im=g.getImageData(0,0,480,480),d=im.data,lut=corr.map(m=>{const t=new Uint8ClampedArray(256);for(let v=0;v<256;v++)t[v]=gam(lin(v)*m);return t});
+  for(let i=0;i<d.length;i+=4){d[i]=lut[0][d[i]];d[i+1]=lut[1][d[i+1]];d[i+2]=lut[2][d[i+2]]}g.putImageData(im,0,0)}
+ const px=(spots[0].x-sx)/S*480,py=(spots[0].y-sy)/S*480;
+ g.save();g.fillStyle=s.h;g.shadowColor=s.h;g.shadowBlur=14;g.beginPath();
+ if(g.roundRect)g.roundRect(px-120,py-22,240,44,22);else g.rect(px-120,py-22,240,44);
+ g.fill();g.restore();
+ $('pvCap').textContent=`${s.b}, ${s.n} (${s.h.toUpperCase()}) swatched on your cheek${corr?', with the lighting corrected':''}. A good match blends into the skin around it.`;
+ wrap.classList.remove('hide');
+}
 
 /* screens */
 const scr=['start','tap','res','hist'];
@@ -258,9 +325,10 @@ function sample(p){
 $('go').onclick=()=>{
  let ss=spots.map(sample);
  if(white){const w=sample(white),avg=(w[0]+w[1]+w[2])/3,Y=.2126*w[0]+.7152*w[1]+.0722*w[2],ex=.8/Math.max(Y,.05);
-  ss=ss.map(c=>c.map((v,i)=>Math.min(1,v*avg/w[i]*ex)))}
+  corr=[0,1,2].map(i=>avg/w[i]*ex);ss=ss.map(c=>c.map((v,i)=>Math.min(1,v*corr[i])))}else corr=null;
  const labs=ss.map(lin2lab),L=labs.reduce((s,l)=>s+l[0],0)/labs.length,a=labs.reduce((s,l)=>s+l[1],0)/labs.length,b=labs.reduce((s,l)=>s+l[2],0)/labs.length;
  const spread=Math.max(...labs.map(l=>Math.hypot(l[0]-L,l[1]-a,l[2]-b)));
+ curPhoto=true;bf.sel=-1;bf.n=8;
  last=analyse([L,a,b],spread,!!white,labs.length);render(last);show('res');
 };
 
@@ -291,6 +359,11 @@ function render(r){
  </div>
  <h3 style="font-size:20px">Foundation shades to swatch</h3>
  <div class="grid">${sh.map((h,i)=>`<div class="sw${i==1?' m':''}"><i style="background:${h}"></i><b>${['One lighter','Closest match','One deeper'][i]}</b><br><span class="muted">${h.toUpperCase()}</span></div>`).join('')}</div>
+ <div class="card"><h3>Closest shades by brand</h3><p class="muted" style="font-size:14px;margin:0" id="bCount"></p>
+  <div class="pv hide" id="pvWrap"><canvas id="pv" width="480" height="480"></canvas><p class="muted" id="pvCap"></p></div>
+  <div class="bctl"><select id="bSel" aria-label="Brand"><option value="">All brands: best match in each</option></select><input id="bQ" type="search" placeholder="Search brand, product or shade" autocomplete="off" aria-label="Search shades"></div>
+  <div id="bList"></div><button class="sec" id="bMore" style="width:100%;margin-top:6px">Show more</button>
+  <p class="muted" style="font-size:12px;margin-bottom:0">ΔE is the colour difference between your skin and the shade: under 2 is very close, 2–4 close, 4–7 similar. Shade colours come from 6,806 Sephora and Ulta swatch photos covering 107 brands (The Pudding, 2018). Newer shades are missing and some may be discontinued.</p></div>
  <div class="card"><h3>Depth ${r.d+1} of 10 · ${NAMES[r.d]}</h3>
   <div class="depth">${SCALE.map((c,i)=>`<i style="background:${c}" class="${i==r.d?'on':''}"></i>`).join('')}</div>
   <p class="muted" style="font-size:14px">Brands number their shades differently. Use this as a starting point. In most ranges, depth ${r.d+1} sits about ${Math.round((r.d+.5)*10)}% of the way from the lightest to the deepest shade.</p></div>
@@ -304,6 +377,11 @@ function render(r){
  </div></div>
  <div class="card"><h3>How to confirm in store</h3><p>Swatch the closest match and its neighbours in three stripes along your jaw. Let them dry for 5 minutes, then check in daylight. The stripe that disappears is your shade. Foundation often oxidises a little darker, so if you are between two shades, pick the lighter one.</p></div>`;
  $('save').disabled=false;$('save').textContent='Save result';
+ $('bSel').onchange=e=>{bf.brand=e.target.value;bf.n=8;bf.sel=-1;brands()};
+ $('bQ').value=bf.q;$('bQ').oninput=e=>{bf.q=e.target.value;bf.n=8;brands()};
+ $('bMore').onclick=()=>{bf.n+=12;brands()};
+ $('bList').onclick=e=>{const b=e.target.closest('.brow');if(!b)return;bf.sel=+b.dataset.i;brands()};
+ brands();
 }
 
 /* history (this browser only) */
@@ -318,7 +396,7 @@ function hist(){
 }
 $('histBtn').onclick=hist;$('histBack').onclick=()=>show('start');
 $('hlist').onclick=e=>{const v=e.target.dataset.v,x=e.target.dataset.x,h=load();
- if(v!=null){last=h[v];render(last);$('save').disabled=true;$('save').textContent='Saved ✓';show('res')}
+ if(v!=null){last=h[v];curPhoto=false;bf.sel=-1;bf.n=8;render(last);$('save').disabled=true;$('save').textContent='Saved ✓';show('res')}
  if(x!=null){h.splice(x,1);store(h);hist()}};
 }
 </script>
